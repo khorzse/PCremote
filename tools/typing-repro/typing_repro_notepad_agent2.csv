@@ -1,0 +1,11 @@
+target,text,method,run,stall_ms,expected,actual_len,correct,edit_distance,exact,duration_ms,note
+notepad,1sor,agent,1,0,22,22,22,0,1,233.7,"eredmény: Pasted, elutasított kérés eddig: 0, ismeretlen kérő kiszolgálva eddig: 0"
+notepad,1sor,agent,2,0,22,22,22,0,1,143.2,"eredmény: Pasted, elutasított kérés eddig: 0, ismeretlen kérő kiszolgálva eddig: 0"
+notepad,1sor,agent,3,0,22,22,22,0,1,130.8,"eredmény: Pasted, elutasított kérés eddig: 0, ismeretlen kérő kiszolgálva eddig: 0"
+notepad,1sor,agent,4,0,22,22,22,0,1,177.6,"eredmény: Pasted, elutasított kérés eddig: 0, ismeretlen kérő kiszolgálva eddig: 0"
+notepad,1sor,agent,5,0,22,22,22,0,1,207.8,"eredmény: Pasted, elutasított kérés eddig: 0, ismeretlen kérő kiszolgálva eddig: 0"
+notepad,3sor,agent,1,0,68,68,68,0,1,136.1,"eredmény: Pasted, elutasított kérés eddig: 0, ismeretlen kérő kiszolgálva eddig: 0"
+notepad,3sor,agent,2,0,68,68,68,0,1,155.6,"eredmény: Pasted, elutasított kérés eddig: 0, ismeretlen kérő kiszolgálva eddig: 0"
+notepad,3sor,agent,3,0,68,68,68,0,1,147.7,"eredmény: Pasted, elutasított kérés eddig: 0, ismeretlen kérő kiszolgálva eddig: 0"
+notepad,3sor,agent,4,0,68,68,68,0,1,181.1,"eredmény: Pasted, elutasított kérés eddig: 0, ismeretlen kérő kiszolgálva eddig: 0"
+notepad,3sor,agent,5,0,68,68,68,0,1,143.5,"eredmény: Pasted, elutasított kérés eddig: 0, ismeretlen kérő kiszolgálva eddig: 0"

@@ -1,0 +1,582 @@
+<!doctype html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<title>PC távirányító – felhasználói vizsgálat</title>
+<style>
+  :root { --bg: #ffffff; --fg: #111111; --muted: #666666; --accent: #006A6A; --target: #c0392b; --line: #bbbbbb; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font-family: "Segoe UI", sans-serif; }
+  body { overflow: hidden; }
+  .panel { max-width: 900px; margin: 40px auto; font-size: 20px; line-height: 1.5; }
+  h1 { font-size: 30px; margin: 0 0 16px; }
+  h2 { font-size: 24px; margin: 24px 0 8px; }
+  label { display: inline-block; min-width: 180px; }
+  select, input[type=text], button { font-size: 20px; padding: 6px 10px; }
+  button { cursor: pointer; margin: 4px 8px 4px 0; }
+  .grid { display: flex; flex-wrap: wrap; gap: 8px; }
+  .muted { color: var(--muted); font-size: 17px; }
+  #stage { position: fixed; inset: 0; display: none; }
+  canvas { display: block; }
+  .center { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); text-align: center; }
+  .big { font-size: 44px; }
+  .huge { font-size: 120px; font-weight: 600; }
+  .phrase { font-size: 40px; margin-bottom: 24px; }
+  .entry { font-size: 40px; width: 1100px; padding: 10px 14px; }
+  .msg { position: absolute; left: 0; right: 0; top: 24px; text-align: center; font-size: 26px; color: var(--muted); }
+  table.sus td { padding: 6px 10px; vertical-align: middle; }
+  table.sus td.q { max-width: 560px; }
+  #setup { max-height: calc(100vh - 40px); overflow-y: auto; }
+  .timer { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; }
+  #swTime { font-size: 34px; font-variant-numeric: tabular-nums; min-width: 120px; }
+  table.parts { border-collapse: collapse; font-size: 16px; }
+  table.parts th, table.parts td { padding: 2px 12px 2px 0; text-align: left; border-bottom: 1px solid #eeeeee; }
+  table.parts td.num { font-variant-numeric: tabular-nums; }
+  .intro { font-size: 24px; }
+  .go { font-size: 28px; padding: 12px 40px; margin-top: 8px; }
+  .counter { position: absolute; left: 24px; top: 24px; font-size: 20px; color: var(--muted); }
+  ol.steps { list-style: none; padding: 0; margin: 0; }
+  ol.steps li { margin: 3px 0; }
+  .step { width: 100%; max-width: 820px; text-align: left; font-size: 19px; padding: 5px 12px; margin: 0;
+          background: #f4f4f4; border: 1px solid #cccccc; border-radius: 4px; color: var(--fg); font-family: inherit; }
+  .step.done { background: #ffffff; color: var(--muted); }
+  .step.next { background: #e3f1f1; border: 2px solid var(--accent); font-weight: 600; }
+  details { margin-top: 12px; }
+  #hint { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); display: none; z-index: 10;
+          background: #333333; color: #ffffff; padding: 8px 16px; border-radius: 6px; font-size: 18px; }
+</style>
+</head>
+<body>
+
+<div class="panel" id="setup">
+  <h1>PC távirányító – felhasználói vizsgálat</h1>
+  <p class="muted">Az Edge teljes képernyőn (F11). Minden feladat végén CSV töltődik le a Letöltések mappába.</p>
+  <p><label for="pid">Résztvevő</label>
+    <select id="pid"><option>P0</option><option>P1</option><option>P2</option><option>P3</option><option>P4</option><option>P5</option><option>P6</option></select>
+    <span class="muted">P0 = próbavizsgálat (a fejlesztő)</span></p>
+  <h2>Stopper <span class="muted">(a vizsgálatvezetőnek; a feladatok alatt nem látszik)</span></h2>
+  <div class="timer">
+    <span id="swTime">00:00</span>
+    <button id="swStart">Start</button><button id="swStop">Stop</button><button id="swReset">Nullázás</button>
+    <span class="muted" id="swState"></span>
+  </div>
+  <p class="muted">Új résztvevő előtt Nullázás (a stopper, a részidők és a lépések kipipálása is törlődik).</p>
+  <h2>Lépések <span class="muted" id="stepOrder"></span></h2>
+  <p class="muted">Mindig a kiemelt lépésre kattints; a kész lépés pipát kap. Egy lépés újra is indítható (ismétlés).</p>
+  <ol class="steps" id="steps"></ol>
+  <p class="muted" id="last"></p>
+  <details>
+    <summary class="muted">Kézi indítás (a lépéslistán kívül, csak ha szükséges)</summary>
+    <p><label for="cond">Bemenet</label>
+      <select id="cond">
+        <option value="erintopad">érintőpad (app)</option>
+        <option value="legeger">légegér (app)</option>
+        <option value="eger">valódi egér</option>
+      </select>
+      <span class="muted">a Fitts-feladathoz</span></p>
+    <div class="grid">
+      <button id="bAdat">Adatlap</button>
+      <button id="bPractice">Fitts – gyakorlás</button>
+      <button id="bFitts">Fitts – mérés</button>
+      <button id="bText">Szövegbevitel</button>
+      <button id="bQuick">Gyors billentyűzet-elérés</button>
+      <button id="bSlides">Diaváltás</button>
+    </div>
+    <div class="grid">
+      <button data-sus="erintopad">SUS – érintőpad</button>
+      <button data-sus="legeger">SUS – légegér</button>
+      <button data-sus="app">SUS – a teljes app</button>
+    </div>
+  </details>
+  <h2>Részidők <span class="muted">(az aktuális résztvevő feladatai, automatikusan)</span></h2>
+  <table class="parts" id="partsTbl"></table>
+</div>
+
+<div id="stage"></div>
+<div id="hint"></div>
+
+<script>
+"use strict";
+
+const $ = (id) => document.getElementById(id);
+const setup = $("setup"), stage = $("stage");
+
+function stamp() {
+  const d = new Date(), p = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+}
+
+function cell(v) {
+  const s = v === null || v === undefined ? "" : String(v);
+  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+function download(task, rows) {
+  endPart("kész");
+  if (!rows.length) return;
+  const cols = Object.keys(rows[0]);
+  const text = "﻿" + [cols.join(","), ...rows.map((r) => cols.map((c) => cell(r[c])).join(","))].join("\n") + "\n";
+  const name = `${$("pid").value}_${task}_${stamp()}.csv`;
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
+  a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  try { localStorage.setItem("userstudy_" + name, text); } catch (e) { }
+  $("last").textContent = "Mentve: " + name;
+}
+
+function base(task) {
+  return { participant: $("pid").value, task, time: new Date().toISOString() };
+}
+
+let cleanup = null;
+
+function show(html) { setup.style.display = "none"; stage.style.display = "block"; stage.innerHTML = html || ""; }
+function back() {
+  if (cleanup) { cleanup(); cleanup = null; }
+  endPart("megszakítva");
+  stage.innerHTML = ""; stage.style.display = "none"; setup.style.display = "block"; renderClock();
+}
+
+function intro(title, html, phone, start) {
+  show(`<div class="panel" style="max-height:calc(100vh - 40px);overflow-y:auto"><h1>${title}</h1><div class="intro">${html}</div>
+    <p class="intro">Telefon: <b>${phone}</b></p>
+    <button id="go" class="go">Kezdés</button>
+    <p class="muted">A vizsgálatvezetőnek: kilépés a feladatból az Esc kétszeri megnyomásával.</p></div>`);
+  $("go").onclick = start;
+}
+
+// A feladatból csak két, két másodpercen belül küldött Esc után lehet kilépni. Egy véletlen telefonos Esc így nem
+// szakítja meg a mérést.
+let escAt = 0, hintTimer = 0;
+function hint(text) {
+  const h = $("hint");
+  h.textContent = text; h.style.display = "block";
+  clearTimeout(hintTimer); hintTimer = setTimeout(() => { h.style.display = "none"; }, 2000);
+}
+window.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || stage.style.display !== "block") return;
+  e.preventDefault();
+  const now = performance.now();
+  if (now - escAt < 2000) { escAt = 0; $("hint").style.display = "none"; back(); return; }
+  escAt = now;
+  hint("Kilépés a feladatból: nyomd meg újra az Esc-et");
+});
+
+const TIMER_KEY = "userstudy_timer";
+let timer = { running: null, acc: 0, first: null, parts: [], stopped: false };
+let part = null;
+
+function saveTimer() { try { localStorage.setItem(TIMER_KEY, JSON.stringify(timer)); } catch (e) { } }
+function loadTimer() {
+  try { const t = JSON.parse(localStorage.getItem(TIMER_KEY)); if (t && Array.isArray(t.parts)) timer = t; } catch (e) { }
+}
+
+const elapsed = () => timer.acc + (timer.running ? Date.now() - timer.running : 0);
+
+function mmss(ms) {
+  const s = Math.floor(ms / 1000), p = (n) => String(n).padStart(2, "0");
+  return s >= 3600 ? `${Math.floor(s / 3600)}:${p(Math.floor(s / 60) % 60)}:${p(s % 60)}` : `${p(Math.floor(s / 60))}:${p(s % 60)}`;
+}
+
+const PART_NAMES = { adatlap: "Adatlap", fitts_gyakorlas: "Fitts – gyakorlás", fitts: "Fitts – mérés", szovegbevitel: "Szövegbevitel",
+  gyors_eleres: "Gyors billentyűzet-elérés", diavaltas: "Diaváltás", sus: "SUS" };
+const COND_NAMES = { erintopad: "érintőpad", legeger: "légegér", eger: "valódi egér", app: "a teljes app", "": "" };
+
+function renderClock() {
+  $("swTime").textContent = mmss(elapsed());
+  $("swState").textContent = timer.running ? "fut" : (timer.acc ? "áll" : "");
+  $("swStart").disabled = !!timer.running;
+  $("swStop").disabled = !timer.running;
+}
+
+function renderParts() {
+  const rows = timer.parts.filter((r) => r.participant === $("pid").value);
+  $("partsTbl").innerHTML = rows.length
+    ? "<tr><th>Feladat</th><th>Feltétel</th><th>Idő</th><th></th></tr>" + rows.map((r) =>
+        `<tr><td>${PART_NAMES[r.part]}</td><td>${COND_NAMES[r.condition] ?? r.condition}</td><td class="num">${mmss(r.ms)}</td>` +
+        `<td>${r.status === "kész" ? "" : r.status}</td></tr>`).join("")
+    : '<tr><td class="muted">még nincs</td></tr>';
+  renderSteps();
+}
+
+function beginPart(name, condition) { part = { name, condition, start: Date.now() }; }
+
+function endPart(status) {
+  if (!part) return;
+  const end = Date.now();
+  timer.parts.push({ participant: $("pid").value, part: part.name, condition: part.condition,
+    start: new Date(part.start).toISOString(), end: new Date(end).toISOString(), ms: end - part.start, status });
+  part = null;
+  saveTimer(); renderParts();
+}
+
+function stopTimer() {
+  if (!timer.running) return;
+  timer.acc = elapsed(); timer.running = null; timer.stopped = true;
+  saveTimer(); renderClock(); renderSteps();
+  const pid = $("pid").value, b = base("idonaplo");
+  const rows = timer.parts.filter((r) => r.participant === pid).map((r) => ({ ...b, part: r.part,
+    condition: r.condition, start: r.start, end: r.end, ms: r.ms, status: r.status }));
+  rows.push({ ...b, part: "teljes", condition: "", start: timer.first ? new Date(timer.first).toISOString() : "",
+    end: new Date().toISOString(), ms: timer.acc, status: "stopper" });
+  download("idonaplo", rows);
+}
+
+function lev(a, b) {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++)
+    for (let j = 1; j <= b.length; j++)
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  return d[a.length][b.length];
+}
+
+const N = 13;
+const MEASURE = [[350, 40], [350, 80], [800, 40], [800, 80]];
+const PRACTICE = [[600, 60]];
+
+// A 13 cél sorrendje minden lépésben közel a kör túloldalára ugrik, és minden célt egyszer érint. Az első célhoz való
+// visszatérés adja a 13 mért mozgást.
+const ORDER = Array.from({ length: N + 1 }, (_, k) => (k * Math.ceil(N / 2)) % N);
+
+function shuffle(a) {
+  const r = a.slice();
+  for (let i = r.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [r[i], r[j]] = [r[j], r[i]]; }
+  return r;
+}
+
+const INPUT_HELP = {
+  erintopad: "Érintőpad: húzd az ujjad a telefon képernyőjén, mint egy laptop érintőpadján; kattintás: koppintás.",
+  legeger: "Légegér: a „Tartsd a mozgatáshoz” gombot nyomva tartva fordítsd a telefont, a kurzor követi; kattintás: a „Bal” gomb.",
+  eger: "Valódi egér: ahogy megszoktad.",
+};
+const INPUT_PHONE = { erintopad: "Érintőpad képernyő", legeger: "Légegér képernyő", eger: "nem kell (valódi egér)" };
+
+function runFitts(practice) {
+  const cond = $("cond").value;
+  intro(practice ? "Célba kattintás – gyakorlás" : "Célba kattintás – mérés",
+    `<p>Egy körben 13 kör látszik, mindig az egyik piros. Kattints a piros körre, amilyen gyorsan és pontosan csak tudsz;
+     utána a kör túloldalán lesz a következő. Ha mellé kattintasz, nem baj, folytasd.</p>
+     <p>Egy sorozat a felső piros kör megkattintásával indul. ${practice ? "Ez egy gyakorló sorozat." : MEASURE.length + " sorozat lesz."}</p>
+     <p>${INPUT_HELP[cond]}</p>`, INPUT_PHONE[cond], () => fittsTask(practice, cond));
+}
+
+function fittsTask(practice, cond) {
+  const seqs = practice ? PRACTICE : shuffle(MEASURE);
+  const rows = [];
+  show('<canvas id="cv"></canvas><div class="counter" id="cnt"></div><div class="msg" id="fmsg"></div>');
+  const cv = $("cv"), ctx = cv.getContext("2d"), msg = $("fmsg"), cnt = $("cnt");
+  cv.width = window.innerWidth; cv.height = window.innerHeight;
+  const cx = cv.width / 2, cy = cv.height / 2;
+  let s = 0, step = 0, waiting = true, prevT = 0, prevClick = null, done = false;
+
+  const pos = (k, A) => [cx + (A / 2) * Math.sin(2 * Math.PI * k / N), cy - (A / 2) * Math.cos(2 * Math.PI * k / N)];
+
+  function draw() {
+    const [A, W] = seqs[s];
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    for (let k = 0; k < N; k++) {
+      const [x, y] = pos(k, A);
+      ctx.beginPath(); ctx.arc(x, y, W / 2, 0, 2 * Math.PI);
+      if (k === ORDER[step]) { ctx.fillStyle = "#c0392b"; ctx.fill(); }
+      else { ctx.strokeStyle = "#bbbbbb"; ctx.lineWidth = 2; ctx.stroke(); }
+    }
+  }
+
+  function startSeq() {
+    step = 0; waiting = true; prevClick = null;
+    cnt.textContent = practice ? "Gyakorlás" : `Sorozat ${s + 1} / ${seqs.length}`;
+    msg.textContent = "Kattints a felső piros körre az indításhoz";
+    draw();
+  }
+
+  cv.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || done) return;
+    const t = performance.now(), [A, W] = seqs[s];
+    const [tx, ty] = pos(ORDER[step], A);
+    const hit = Math.hypot(e.clientX - tx, e.clientY - ty) <= W / 2;
+    // Az első kattintás csak a kiinduló helyet és időt rögzíti. Mérési adat csak a következő céltól készül, mert ahhoz
+    // már ismert az előző kattintás.
+    if (waiting) {
+      if (!hit) return;
+      waiting = false; msg.textContent = ""; prevT = t; prevClick = [e.clientX, e.clientY]; step = 1; draw();
+      return;
+    }
+    const [fx, fy] = pos(ORDER[step - 1], A);
+    rows.push({ ...base(practice ? "fitts_gyakorlas" : "fitts"), condition: cond, practice: practice ? 1 : 0,
+      seq: s + 1, A, W, trial: step, from_x: fx.toFixed(1), from_y: fy.toFixed(1), to_x: tx.toFixed(1),
+      to_y: ty.toFixed(1), start_x: prevClick[0], start_y: prevClick[1], click_x: e.clientX, click_y: e.clientY,
+      mt_ms: (t - prevT).toFixed(1), hit: hit ? 1 : 0 });
+    prevT = t; prevClick = [e.clientX, e.clientY];
+    if (step < N) { step++; draw(); return; }
+    s++;
+    if (s < seqs.length) { startSeq(); return; }
+    done = true;
+    download(practice ? `${cond}_fitts_gyakorlas` : `${cond}_fitts`, rows);
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    cnt.textContent = "";
+    msg.textContent = "Kész. Köszönöm! (Kattints a visszalépéshez.)";
+    setTimeout(() => cv.addEventListener("pointerdown", back, { once: true }), 300);
+  });
+  startSeq();
+}
+
+const PHRASES = ["Szép napunk van ma", "Holnap moziba megyünk", "Árvíztűrő tükörfúrógép"];
+const PRACTICE_PHRASE = "Jó reggelt kívánok";
+
+function runText() {
+  intro("Szövegbevitel",
+    `<p>A monitoron megjelenik egy mondat: gépeld be a telefon Billentyűzet képernyőjén; amit gépelsz, azonnal megjelenik
+     a gépen. A mondat végén nyomj Entert a telefon billentyűzetén.</p>
+     <p>Először egy gyakorló mondat, utána ${PHRASES.length} mért mondat.</p>`, "Billentyűzet képernyő, élő mód", textTask);
+}
+
+function textTask() {
+  const items = [PRACTICE_PHRASE, ...PHRASES], rows = [];
+  let i = 0, t0 = null;
+  show(`<div class="center"><div class="muted">Gépeld be a telefon Billentyűzet képernyőjén (élő mód), a végén Enter.</div>
+        <div class="phrase" id="ph"></div><input class="entry" id="en" type="text" autocomplete="off" spellcheck="false">
+        <div class="muted" id="tm"></div></div>`);
+  const ph = $("ph"), en = $("en"), tm = $("tm");
+  function next() {
+    ph.textContent = items[i]; en.value = ""; t0 = null;
+    tm.textContent = i === 0 ? "Gyakorlás" : `${i} / ${PHRASES.length}`;
+    en.focus();
+  }
+  en.addEventListener("input", () => { if (t0 === null && en.value.length) t0 = performance.now(); });
+  en.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    if (t0 === null) return;
+    const ms = performance.now() - t0, typed = en.value, target = items[i];
+    const wpm = typed.length > 1 ? ((typed.length - 1) / (ms / 1000)) * 60 / 5 : 0;
+    rows.push({ ...base("szovegbevitel"), condition: "app_elo", practice: i === 0 ? 1 : 0, trial: i, target, typed,
+      ms: ms.toFixed(0), wpm: wpm.toFixed(2), lev: lev(typed, target), cer: (lev(typed, target) / target.length).toFixed(3) });
+    i++;
+    if (i < items.length) { next(); return; }
+    download("szovegbevitel", rows);
+    ph.textContent = "Kész. Köszönöm!"; en.style.display = "none"; tm.innerHTML = '<button id="bk">Vissza</button>';
+    $("bk").onclick = back;
+  });
+  next();
+}
+
+const QUICK_REPS = 3, QUICK_WORD = "alma";
+
+function runQuick() {
+  intro("Gyors billentyűzet-elérés",
+    `<p>Maradj a telefon Érintőpad képernyőjén. Kattints a bal oldali Start gombra, majd a megjelenő mezőbe; a felső sáv
+     ⌨ gombjával nyisd meg a billentyűzetet, írd be: „${QUICK_WORD}”, és nyomj Entert. A kis- vagy nagybetű mindegy,
+     nem kell javítani.</p>
+     <p>Először egy gyakorlás, utána ${QUICK_REPS} mért ismétlés.</p>`, "Érintőpad képernyő", quickTask);
+}
+
+function quickTask() {
+  const rows = [], REPS = QUICK_REPS, WORD = QUICK_WORD;
+  let r = 0, t0 = 0;
+  show(`<div class="counter" id="cnt"></div>
+        <div class="msg">Az Érintőpad képernyőn maradj: kattints a Start gombra, majd a megjelenő mezőbe; a ⌨ gombbal
+        nyisd meg a billentyűzetet, írd be: „${WORD}”, és nyomj Entert (a kis- vagy nagybetű mindegy).</div>
+        <button id="qs" style="position:absolute;left:120px;top:50%;font-size:32px;padding:16px 28px">Start</button>
+        <input id="qf" class="entry" type="text" autocomplete="off" spellcheck="false" style="position:absolute;width:420px;display:none">`);
+  const qs = $("qs"), qf = $("qf"), cnt = $("cnt");
+  const count = () => { cnt.textContent = r === 0 ? "Gyakorlás" : `${r} / ${REPS}`; };
+  count();
+  qs.onclick = () => {
+    qs.style.display = "none"; qf.value = ""; qf.style.display = "block";
+    qf.style.left = (window.innerWidth * (0.55 + Math.random() * 0.3)) + "px";
+    qf.style.top = (window.innerHeight * (0.2 + Math.random() * 0.6)) + "px";
+    t0 = performance.now();
+  };
+  qf.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    const ms = performance.now() - t0, typed = qf.value;
+    rows.push({ ...base("gyors_eleres"), condition: "erintopad", practice: r === 0 ? 1 : 0, trial: r, target: WORD, typed,
+      ms: ms.toFixed(0), success: typed.trim().toLowerCase() === WORD ? 1 : 0 });
+    r++; qf.style.display = "none";
+    if (r <= REPS) { count(); qs.style.display = "block"; return; }
+    download("gyors_eleres", rows);
+    stage.innerHTML = '<div class="center big">Kész. Köszönöm!<br><button id="bk">Vissza</button></div>';
+    $("bk").onclick = back;
+  });
+}
+
+const SLIDE_TARGETS = [4, 2, 7, 10, 6];
+const NEXT_KEYS = ["PageDown", "ArrowRight", " "], PREV_KEYS = ["PageUp", "ArrowLeft", "Backspace"];
+
+function runSlides() {
+  intro("Diaváltás",
+    `<p>A monitoron egy 10 diás bemutató látszik. Lépj arra a diára, amelyet a felirat kér, a telefon Prezentáció
+     képernyőjének <b>Előre</b> és <b>Vissza</b> gombjával. ${SLIDE_TARGETS.length} cél lesz.</p>
+     <p>Az Indítás, a Fekete és a Kilépés gombot ne használd.</p>`, "Prezentáció képernyő", slidesTask);
+}
+
+function slidesTask() {
+  const rows = [];
+  let cur = 1, i = 0, t0 = performance.now(), presses = 0, wrong = 0, start = 1;
+  show('<div class="counter" id="cnt"></div><div class="msg" id="sm"></div><div class="center"><div class="huge" id="sn"></div><div class="muted">/ 10</div></div>');
+  const sm = $("sm"), sn = $("sn"), cnt = $("cnt");
+  function render() {
+    sn.textContent = cur; cnt.textContent = `Cél ${i + 1} / ${SLIDE_TARGETS.length}`;
+    sm.textContent = `Lépj a ${SLIDE_TARGETS[i]}. diára (Prezentáció képernyő: Előre / Vissza)`;
+  }
+  function onKey(e) {
+    const next = NEXT_KEYS.includes(e.key), prev = PREV_KEYS.includes(e.key);
+    if (!next && !prev) return;
+    e.preventDefault();
+    const target = SLIDE_TARGETS[i], before = cur;
+    cur = Math.min(10, Math.max(1, cur + (next ? 1 : -1)));
+    presses++;
+    if (Math.abs(target - cur) >= Math.abs(target - before)) wrong++;
+    render();
+    if (cur !== target) return;
+    rows.push({ ...base("diavaltas"), condition: "app_prezentacio", trial: i + 1, start, target,
+      ms: (performance.now() - t0).toFixed(0), presses, optimal: Math.abs(target - start), wrong });
+    i++;
+    if (i < SLIDE_TARGETS.length) { start = cur; presses = 0; wrong = 0; t0 = performance.now(); render(); return; }
+    window.removeEventListener("keydown", onKey); cleanup = null;
+    download("diavaltas", rows);
+    stage.innerHTML = '<div class="center big">Kész. Köszönöm!<br><button id="bk">Vissza</button></div>';
+    $("bk").onclick = back;
+  }
+  window.addEventListener("keydown", onKey);
+  cleanup = () => window.removeEventListener("keydown", onKey);
+  render();
+}
+
+const SUS = [
+  "Azt hiszem, szívesen használnám ezt a rendszert gyakran.",
+  "A rendszert fölöslegesen bonyolultnak találtam.",
+  "A rendszert könnyen használhatónak találtam.",
+  "Azt hiszem, szükségem lenne egy hozzáértő segítségére, hogy használni tudjam a rendszert.",
+  "A rendszer különböző funkciói jól össze vannak hangolva.",
+  "Túl sok következetlenséget láttam a rendszerben.",
+  "Azt gondolom, a legtöbb ember nagyon gyorsan megtanulná használni ezt a rendszert.",
+  "A rendszert nagyon nehézkesnek találtam.",
+  "Magabiztosnak éreztem magam a rendszer használata közben.",
+  "Sok mindent meg kellett tanulnom, mielőtt el tudtam kezdeni használni a rendszert.",
+];
+const SUS_TARGET = { erintopad: "az érintőpad (az app Érintőpad képernyője)", legeger: "a légegér (az app Légegér képernyője)", app: "a PC távirányító app egésze" };
+
+function runSus(target) {
+  const body = SUS.map((q, k) => `<tr><td>${k + 1}.</td><td class="q">${q}</td>` +
+    [1, 2, 3, 4, 5].map((v) => `<td><label style="min-width:0"><input type="radio" name="q${k}" value="${v}"> ${v}</label></td>`).join("") + "</tr>").join("");
+  show(`<div class="panel" style="overflow:auto;max-height:100vh"><h1>SUS – ${SUS_TARGET[target]}</h1>
+    <p class="muted">1 = egyáltalán nem értek egyet … 5 = teljesen egyetértek</p>
+    <table class="sus">${body}</table><p class="muted" id="se"></p>
+    <button id="sv">Mentés</button><button id="sx">Mégse</button></div>`);
+  $("sx").onclick = back;
+  $("sv").onclick = () => {
+    const a = SUS.map((_, k) => { const c = document.querySelector(`input[name=q${k}]:checked`); return c ? +c.value : null; });
+    if (a.includes(null)) { $("se").textContent = "Minden állításra válaszolj."; return; }
+    // A pozitív állításoknál a válaszból egyet vonunk le, a negatívaknál ötből vonjuk ki. A tíz részpont összege
+    // 2,5-szeres szorzóval kerül 0–100-as skálára.
+    const score = a.reduce((sum, v, k) => sum + (k % 2 === 0 ? v - 1 : 5 - v), 0) * 2.5;
+    const row = { ...base("sus"), target };
+    a.forEach((v, k) => { row["q" + (k + 1)] = v; });
+    row.score = score;
+    download(`sus_${target}`, [row]);
+    back();
+  };
+}
+
+function runAdat() {
+  const sel = (id, opts) => `<select id="${id}"><option value="">–</option>${opts.map((o) => `<option>${o}</option>`).join("")}</select>`;
+  show(`<div class="panel"><h1>Adatlap</h1>
+    <p><label>Életkor</label>${sel("age", ["18–24", "25–34", "35–44", "45–54", "55–64", "65+"])}</p>
+    <p><label>Kezesség</label>${sel("hand", ["jobbkezes", "balkezes"])}</p>
+    <p><label>Okostelefon-használat</label>${sel("phone", ["naponta", "hetente", "ritkábban"])}</p>
+    <p><label>Használt már telefont a PC vezérlésére?</label>${sel("remote", ["igen", "nem"])}</p>
+    <p class="muted" id="ae"></p><button id="as">Mentés</button><button id="ax">Mégse</button></div>`);
+  $("ax").onclick = back;
+  $("as").onclick = () => {
+    const v = (id) => $(id).value;
+    if (!v("age") || !v("hand") || !v("phone") || !v("remote")) { $("ae").textContent = "Minden mezőt tölts ki."; return; }
+    download("adatlap", [{ ...base("adatlap"), age: v("age"), hand: v("hand"), phone: v("phone"), remote: v("remote") }]);
+    back();
+  };
+}
+
+const ORDERS = { P0: ["erintopad", "legeger", "eger"], P1: ["erintopad", "legeger", "eger"],
+  P2: ["erintopad", "legeger", "eger"], P3: ["eger", "erintopad", "legeger"],
+  P4: ["legeger", "eger", "erintopad"], P5: ["eger", "erintopad", "legeger"], P6: ["legeger", "eger", "erintopad"] };
+
+function steps(pid) {
+  const list = [{ kind: "start", label: "Stopper: Start – fogadás, szóbeli tájékoztatás" },
+    { part: "adatlap", cond: "", label: "Adatlap", run: runAdat }];
+  for (const c of ORDERS[pid]) {
+    list.push({ part: "fitts_gyakorlas", cond: c, label: `Fitts – gyakorlás · ${COND_NAMES[c]}`, run: () => runFitts(true) });
+    list.push({ part: "fitts", cond: c, label: `Fitts – mérés · ${COND_NAMES[c]}`, run: () => runFitts(false) });
+    if (c !== "eger") list.push({ part: "sus", cond: c, label: `SUS · ${COND_NAMES[c]} (rögtön a mérés után)`, run: () => runSus(c) });
+  }
+  list.push({ part: "szovegbevitel", cond: "", label: "Szövegbevitel", run: runText },
+    { part: "gyors_eleres", cond: "", label: "Gyors billentyűzet-elérés", run: runQuick },
+    { part: "diavaltas", cond: "", label: "Diaváltás", run: runSlides },
+    { part: "sus", cond: "app", label: "SUS · a teljes app", run: () => runSus("app") },
+    { kind: "stop", label: "Beszélgetés (kb. 5 perc), utána Stopper: Stop – letölti az időnaplót" });
+  return list;
+}
+
+function stepDone(s, pid) {
+  if (s.kind === "start") return !!timer.first;
+  if (s.kind === "stop") return !!timer.stopped;
+  return timer.parts.some((r) => r.participant === pid && r.part === s.part && r.condition === s.cond && r.status === "kész");
+}
+
+function runStep(s) {
+  if (s.kind === "start") { startTimer(); return; }
+  if (s.kind === "stop") { stopTimer(); return; }
+  if (s.part.startsWith("fitts")) $("cond").value = s.cond;
+  beginPart(s.part, s.cond);
+  s.run();
+}
+
+function renderSteps() {
+  const pid = $("pid").value, list = steps(pid), done = list.map((s) => stepDone(s, pid)), next = done.indexOf(false);
+  $("stepOrder").textContent = `(${pid}: ${ORDERS[pid].map((c) => COND_NAMES[c]).join(" → ")})`;
+  const ol = $("steps");
+  ol.innerHTML = "";
+  list.forEach((s, k) => {
+    const li = document.createElement("li"), b = document.createElement("button");
+    b.className = "step" + (done[k] ? " done" : "") + (k === next ? " next" : "");
+    b.textContent = `${k + 1}. ${s.label}${done[k] ? "  ✓" : ""}`;
+    b.onclick = () => runStep(s);
+    li.appendChild(b); ol.appendChild(li);
+  });
+}
+
+function startTimer() {
+  if (timer.running) return;
+  if (!timer.first) {
+    const pid = $("pid").value, order = ORDERS[pid].map((c) => COND_NAMES[c]).join(" → ");
+    if (!confirm(`A résztvevő: ${pid}\nSorrend: ${order}\n\nHelyes? (Ha nem, a Mégse után állítsd át a Résztvevő mezőt.)`)) return;
+  }
+  timer.running = Date.now(); timer.stopped = false;
+  if (!timer.first) timer.first = timer.running;
+  saveTimer(); renderClock(); renderSteps();
+}
+
+$("bAdat").onclick = () => { beginPart("adatlap", ""); runAdat(); };
+$("bPractice").onclick = () => { beginPart("fitts_gyakorlas", $("cond").value); runFitts(true); };
+$("bFitts").onclick = () => { beginPart("fitts", $("cond").value); runFitts(false); };
+$("bText").onclick = () => { beginPart("szovegbevitel", ""); runText(); };
+$("bQuick").onclick = () => { beginPart("gyors_eleres", ""); runQuick(); };
+$("bSlides").onclick = () => { beginPart("diavaltas", ""); runSlides(); };
+document.querySelectorAll("[data-sus]").forEach((b) => { b.onclick = () => { beginPart("sus", b.dataset.sus); runSus(b.dataset.sus); }; });
+
+$("swStart").onclick = startTimer;
+$("swStop").onclick = stopTimer;
+$("swReset").onclick = () => {
+  if ((timer.running || timer.acc || timer.parts.length) && !confirm("Nullázod a stoppert, a részidőket és a lépések pipáit?")) return;
+  timer = { running: null, acc: 0, first: null, parts: [], stopped: false };
+  saveTimer(); renderClock(); renderParts();
+};
+$("pid").onchange = renderParts;
+setInterval(() => { if (setup.style.display !== "none") renderClock(); }, 500);
+loadTimer(); renderClock(); renderParts();
+window.addEventListener("keydown", (e) => { if (["PageDown", "PageUp"].includes(e.key) && setup.style.display !== "none") e.preventDefault(); });
+</script>
+</body>
+</html>
